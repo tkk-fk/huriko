@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+  <title>円・振り子・波のリンク（表示モード切替）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Kosugi+Maru&display=swap');
+
+    body{
+      font-family:'Kosugi Maru', sans-serif;
+      background:#f0f4f8;
+      color:#1e293b;
+    }
+    canvas{
+      background:#fff;
+      border-radius:1rem;
+      box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);
+      width:100%;
+      height:auto;
+      touch-action:none;
+    }
+    .label-badge{
+      padding:2px 8px;
+      border-radius:4px;
+      font-size:0.75rem;
+      font-weight:800;
+      color:#fff;
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+    }
+    .dot{
+      width:10px;height:10px;border-radius:999px;
+      background:rgba(255,255,255,0.9);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.2);
+    }
+    .kbd{
+      font-variant-numeric: tabular-nums;
+      background:#fff;
+      border:1px solid #e2e8f0;
+      border-radius:999px;
+      padding:2px 10px;
+      font-weight:900;
+      color:#0f172a;
+    }
+    .mono{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+
+<body class="flex flex-col items-center p-4 min-h-screen gap-4">
+
+  <div class="max-w-4xl w-full text-center mt-1">
+    <h1 id="title" class="text-2xl font-bold mb-2">シンプル振り子</h1>
+    <p id="subtitle" class="text-slate-600 text-sm">おもりをドラッグして持ち上げ、離すと揺れます</p>
+  </div>
+
+  <div class="max-w-4xl w-full">
+    <canvas id="simCanvas" width="800" height="500" aria-label="シミュレーション"></canvas>
+  </div>
+
+  <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-6 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+
+    <!-- 左：モード・主要スライダー -->
+    <div class="space-y-5">
+      <!-- mode -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <button id="btnPend" class="px-4 py-2 rounded-lg font-bold bg-white shadow-sm text-slate-800">シンプル振り子</button>
+          <button id="btnLink" class="px-4 py-2 rounded-lg font-bold text-slate-700 hover:bg-white/70">リンク（表示モードあり）</button>
+        </div>
+        <button id="resetBtn" class="ml-auto px-4 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 active:translate-y-px">
+          リセット
+        </button>
+      </div>
+
+      <!-- link controls -->
+      <div id="linkControls" class="space-y-4 hidden">
+        <!-- 表示モード（組み合わせ） -->
+        <div>
+          <div class="flex justify-between mb-1">
+            <label class="font-bold text-sm text-slate-700">表示モード（組み合わせ）</label>
+            <span class="text-slate-500 text-xs font-bold">※見せたいものだけにできます</span>
+          </div>
+          <select id="viewMode"
+                  class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-bold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-200">
+            <option value="P">振り子だけ</option>
+            <option value="PR">振り子＋回転</option>
+            <option value="PW">振り子＋波</option>
+            <option value="WR">波＋回転</option>
+            <option value="PWR" selected>振り子＋波＋回転</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="flex justify-between mb-1">
+            <label class="font-bold text-sm text-slate-700">速さ（共通の角速度 ω）</label>
+            <span class="text-blue-600 font-bold flex items-center gap-2">
+              <span id="speedVal">1.0</span>
+              <span class="kbd" id="periodVal">T=6.28s</span>
+            </span>
+          </div>
+          <input type="range" id="speedSlider" min="0.2" max="3" step="0.1" value="1.0"
+                 class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+        </div>
+
+        <div>
+          <div class="flex justify-between mb-1">
+            <label class="font-bold text-sm text-slate-700">大きさ（振幅 R）</label>
+            <span id="radiusVal" class="text-blue-600 font-bold">80</span>
+          </div>
+          <input type="range" id="radiusSlider" min="30" max="140" step="5" value="80"
+                 class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+        </div>
+
+        <div class="flex flex-wrap gap-4 pt-1">
+          <label class="flex items-center cursor-pointer">
+            <input type="checkbox" id="showGuide" checked class="w-5 h-5 rounded border-slate-300 text-blue-600">
+            <span class="ml-2 text-sm font-bold">ガイド線</span>
+          </label>
+          <label class="flex items-center cursor-pointer">
+            <input type="checkbox" id="pauseSim" class="w-5 h-5 rounded border-slate-300 text-blue-600">
+            <span class="ml-2 text-sm font-bold">一時停止</span>
+          </label>
+        </div>
+        <p class="text-xs text-slate-500">※表示中の球だけドラッグできます（位相 θ が変わります）</p>
+      </div>
+
+      <!-- pendulum controls -->
+      <div id="pendControls" class="space-y-4">
+        <div>
+          <div class="flex justify-between mb-1">
+            <label class="font-bold text-sm text-slate-700">長さ（L）</label>
+            <span class="text-blue-600 font-bold flex items-center gap-2">
+              <span id="lenVal">1.00</span><span class="text-slate-400 text-xs">m</span>
+              <span class="kbd" id="theoryT">T=2.01s</span>
+            </span>
+          </div>
+          <input type="range" id="lenSlider" min="0.40" max="2.00" step="0.01" value="1.00"
+                 class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+          <p class="text-xs text-slate-500 mt-2">理論周期：T = 2π√(L/g)（小さい振れの近似）</p>
+        </div>
+
+        <div class="flex flex-wrap gap-4 pt-1">
+          <label class="flex items-center cursor-pointer">
+            <input type="checkbox" id="pausePend" class="w-5 h-5 rounded border-slate-300 text-blue-600">
+            <span class="ml-2 text-sm font-bold">一時停止</span>
+          </label>
+          <span class="text-xs text-slate-500">※おもりをドラッグして角度を決められます</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：共通（おもり・音・凡例・式） -->
+    <div class="space-y-5">
+      <!-- mass -->
+      <div>
+        <div class="flex justify-between mb-1">
+          <label class="font-bold text-sm text-slate-700">おもり（見た目）</label>
+          <div class="flex items-center gap-2">
+            <span class="kbd" id="massText">ふつう</span>
+          </div>
+        </div>
+        <input type="range" id="massSlider" min="0" max="100" step="1" value="50"
+               class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-700">
+        <p class="text-xs text-slate-500 mt-2">重いほど「大きく・黒く」、軽いほど「小さく・明るく」表示（見た目用）。</p>
+      </div>
+
+      <!-- sound -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex items-center cursor-pointer">
+            <input type="checkbox" id="soundOn" class="w-5 h-5 rounded border-slate-300 text-blue-600">
+            <span class="ml-2 text-sm font-bold">音（メトロノーム）</span>
+          </label>
+
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500 text-sm font-bold">音量</span>
+            <input type="range" id="vol" min="0" max="1" step="0.01" value="0.35"
+                   class="w-40 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+          </div>
+        </div>
+        <p class="text-xs text-slate-500">※中心を通るたびに tick / tock（音ONのとき）</p>
+      </div>
+
+      <!-- legend -->
+      <div class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-100">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="label-badge bg-blue-500"><span class="dot"></span>青</span> 回転（円運動）
+        </div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="label-badge bg-red-500"><span class="dot"></span>赤</span> 振り子（左右のゆれ：投影）
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="label-badge bg-green-500"><span class="dot"></span>緑</span> 波（正弦波：時間の引きのばし）
+        </div>
+      </div>
+
+      <!-- 式表示（リンクモードのみ） -->
+      <div id="formulaBox" class="hidden bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-bold text-slate-700 mb-2">式（リンク）</div>
+
+        <div class="text-xs text-slate-700 leading-relaxed space-y-2">
+          <div id="fxRow" class="mono">
+            x = R cosθ = <span id="fx" class="font-bold text-slate-900">0</span>
+          </div>
+          <div id="fyRow" class="mono">
+            y = R sinθ = <span id="fy" class="font-bold text-slate-900">0</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <span class="kbd mono">R=<span id="fR">80</span></span>
+            <span class="kbd mono">ω=<span id="fW">1.0</span></span>
+            <span class="kbd mono">θ=<span id="fT">0</span>°</span>
+          </div>
+
+          <div class="text-[11px] text-slate-500">
+            波は「y（時間順）」を右へ並べたものです。
+          </div>
+        </div>
+      </div>
+
+      <div id="hintBox" class="bg-blue-50 p-4 rounded-xl text-sm text-blue-900 leading-relaxed">
+        <strong>ヒント：</strong><br>
+        シンプル振り子は「長さ」で周期が決まります（小さい振れの近似）。
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ===== canvas / dpi =====
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let W = canvas.width, H = canvas.height, dpr = 1;
+
+  function resize() {
+    const wrap = canvas.parentElement;
+    const maxW = wrap.clientWidth;
+    const cssW = Math.max(320, Math.min(900, maxW));
+    const cssH = Math.floor(cssW * (500/800));
+
+    dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = cssW; H = cssH;
+
+    if (mode === 'link') {
+      const geo = linkLayout();
+      maxHistory = Math.max(120, Math.floor((W - geo.waveStartX - geo.pad)));
+      if (waveHistory.length > maxHistory) waveHistory.length = maxHistory;
+    }
+  }
+  window.addEventListener('resize', resize, {passive:true});
+
+  // ===== UI =====
+  const titleEl = document.getElementById('title');
+  const subEl = document.getElementById('subtitle');
+  const hintBox = document.getElementById('hintBox');
+
+  const btnPend = document.getElementById('btnPend');
+  const btnLink = document.getElementById('btnLink');
+  const resetBtn = document.getElementById('resetBtn');
+
+  const linkControls = document.getElementById('linkControls');
+  const pendControls = document.getElementById('pendControls');
+
+  // link controls
+  const viewModeSel = document.getElementById('viewMode');
+  const speedSlider = document.getElementById('speedSlider');
+  const radiusSlider = document.getElementById('radiusSlider');
+  const speedValDisp = document.getElementById('speedVal');
+  const radiusValDisp = document.getElementById('radiusVal');
+  const periodVal = document.getElementById('periodVal');
+  const showGuide = document.getElementById('showGuide');
+  const pauseSim = document.getElementById('pauseSim');
+
+  // pendulum controls
+  const lenSlider = document.getElementById('lenSlider');
+  const lenVal = document.getElementById('lenVal');
+  const theoryT = document.getElementById('theoryT');
+  const pausePend = document.getElementById('pausePend');
+
+  // common
+  const massSlider = document.getElementById('massSlider');
+  const massText = document.getElementById('massText');
+  const soundOn = document.getElementById('soundOn');
+  const vol = document.getElementById('vol');
+
+  // formula
+  const formulaBox = document.getElementById('formulaBox');
+  const fxRow = document.getElementById('fxRow');
+  const fyRow = document.getElementById('fyRow');
+  const fxEl = document.getElementById('fx');
+  const fyEl = document.getElementById('fy');
+  const fREl = document.getElementById('fR');
+  const fWEl = document.getElementById('fW');
+  const fTEl = document.getElementById('fT');
+
+  // ===== audio (metronome) =====
+  let audioCtx = null;
+  let audioReady = false;
+  let tickHigh = true;
+
+  function ensureAudio(){
+    if (audioReady) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    audioCtx.resume?.().then(()=>{ audioReady = true; }).catch(()=>{});
+  }
+  function playTick(){
+    if (!soundOn.checked) return;
+    if (!audioCtx) ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state !== "running"){
+      audioCtx.resume?.();
+      if (audioCtx.state !== "running") return;
+    }
+    const now = audioCtx.currentTime;
+    const v = Math.max(0, Math.min(1, parseFloat(vol.value)));
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    const peak = 0.12 * v;
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    gain.connect(audioCtx.destination);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(tickHigh ? 1100 : 750, now);
+    tickHigh = !tickHigh;
+
+    osc.connect(gain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+  soundOn.addEventListener('change', ()=>{ if (soundOn.checked) ensureAudio(); });
+
+  // ===== helpers =====
+  const g = 9.8;
+  const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
+  const lerp = (a,b,t)=>a+(b-a)*t;
+
+  function canvasPoint(e){
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (W / rect.width);
+    const y = (e.clientY - rect.top)  * (H / rect.height);
+    return {x,y};
+  }
+  function dist2(ax,ay,bx,by){ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; }
+  function normAngle(a){
+    const two = Math.PI*2;
+    a = a % two;
+    if (a < 0) a += two;
+    return a;
+  }
+
+  // ===== mass style =====
+  let massN = 0.5; // 0..1
+  function massRadius(baseMin, baseMax){
+    return Math.round(lerp(baseMin, baseMax, massN));
+  }
+  function massColor(){
+    const v = Math.round(lerp(235, 35, massN));
+    return `rgb(${v},${v},${v})`;
+  }
+  function drawMassBall(x,y,r){
+    ctx.save();
+    const col = massColor();
+    const grad = ctx.createRadialGradient(x-r*0.35, y-r*0.35, r*0.2, x, y, r*1.2);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.22, col);
+    grad.addColorStop(1, 'rgba(0,0,0,0.65)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x,y,r-1,0,Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function updateMassUI(){
+    massN = clamp(parseFloat(massSlider.value)/100, 0, 1);
+    const label = massN < 0.33 ? "軽い" : massN < 0.66 ? "ふつう" : "重い";
+    massText.textContent = label;
+  }
+
+  // ===== mode =====
+  let mode = 'pendulum'; // 'pendulum' | 'link'
+
+  // link view flags（組み合わせ）
+  const view = { pend:true, rot:true, wave:true }; // 赤 / 青 / 緑
+  function applyViewPreset(code){
+    // code: P / PR / PW / WR / PWR
+    view.pend = code.includes('P');
+    view.rot  = code.includes('R');
+    view.wave = code.includes('W');
+
+    // 式表示の行を、表示していない要素は薄く
+    fxRow.style.opacity = view.pend ? "1" : "0.35";  // x は振り子に対応（赤）
+    fyRow.style.opacity = view.wave ? "1" : "0.35";  // y は波に対応（緑）
+
+    // タイトル下説明を少しだけ更新
+    const nameMap = {
+      P:   "振り子だけ（左右のゆれ）",
+      PR:  "振り子＋回転（投影）",
+      PW:  "振り子＋波（時間に並べる）",
+      WR:  "波＋回転（sin の時間変化）",
+      PWR: "振り子＋波＋回転（全部）"
+    };
+    subEl.textContent = nameMap[code] || "円の動きを引きのばすと「波」になります";
+
+    // ヒントも少し切り替え
+    const lines = [];
+    lines.push("<strong>ヒント：</strong><br>");
+    if (view.rot)  lines.push("回転： (cosθ, sinθ)<br>");
+    if (view.pend) lines.push("振り子： x = R cosθ（投影）<br>");
+    if (view.wave) lines.push("波： y = R sinθ を時間順に並べる<br>");
+    hintBox.innerHTML = lines.join("");
+  }
+
+  function setMode(next){
+    mode = next;
+
+    const on = "px-4 py-2 rounded-lg font-bold bg-white shadow-sm text-slate-800";
+    const off = "px-4 py-2 rounded-lg font-bold text-slate-700 hover:bg-white/70";
+
+    btnPend.className = (mode==='pendulum') ? on : off;
+    btnLink.className = (mode==='link') ? on : off;
+
+    linkControls.classList.toggle('hidden', mode !== 'link');
+    pendControls.classList.toggle('hidden', mode !== 'pendulum');
+    formulaBox.classList.toggle('hidden', mode !== 'link');
+
+    if (mode === 'pendulum'){
+      titleEl.textContent = "シンプル振り子";
+      subEl.textContent = "おもりをドラッグして持ち上げ、離すと揺れます";
+      hintBox.innerHTML = "<strong>ヒント：</strong><br>シンプル振り子は「長さ」で周期が決まります（小さい振れの近似）。";
+      pausePend.checked = false;
+    } else {
+      titleEl.textContent = "リンク表示（回転・振り子・波）";
+      pauseSim.checked = false;
+
+      // 波履歴リセット
+      waveHistory = [];
+      waveAcc = 0;
+      lastXSign = 1;
+      tickHigh = true;
+
+      applyViewPreset(viewModeSel.value);
+    }
+
+    dragging = false;
+    pointerId = null;
+    dragTarget = null;
+
+    resize();
+    updateAll();
+  }
+
+  btnPend.addEventListener('click', ()=>setMode('pendulum'));
+  btnLink.addEventListener('click', ()=>setMode('link'));
+
+  viewModeSel.addEventListener('change', () => {
+    applyViewPreset(viewModeSel.value);
+    // 表示を切り替えたら、ガイド線の違和感を減らすため軽くリセット
+    tickHigh = true;
+  });
+
+  // ===== reset =====
+  function reset(){
+    ensureAudio();
+    if (mode === 'pendulum'){
+      theta = Math.PI/4;
+      omegaP = 0;
+      lastThetaSign = Math.sign(theta) || 1;
+      tickHigh = true;
+    } else {
+      angle = 0;
+      waveHistory = [];
+      waveAcc = 0;
+      lastXSign = 1;
+      tickHigh = true;
+    }
+  }
+  resetBtn.addEventListener('click', reset);
+
+  // ===== controls updates =====
+  let omega = 1.0;   // link angular speed (rad/s)
+  let radiusU = 80;  // link radius user (px-ish)
+
+  function updateLinkUI(){
+    omega = parseFloat(speedSlider.value);
+    radiusU = parseInt(radiusSlider.value,10);
+
+    speedValDisp.textContent = omega.toFixed(1);
+    radiusValDisp.textContent = String(radiusU);
+
+    const T = (2*Math.PI)/Math.max(0.0001, omega);
+    periodVal.textContent = `T=${T.toFixed(2)}s`;
+  }
+
+  let Lm = 1.0;
+  function updatePendUI(){
+    Lm = parseFloat(lenSlider.value);
+    lenVal.textContent = Lm.toFixed(2);
+    const T = 2*Math.PI*Math.sqrt(Lm/g);
+    theoryT.textContent = `T=${T.toFixed(2)}s`;
+  }
+
+  function updateAll(){
+    updateMassUI();
+    updateLinkUI();
+    updatePendUI();
+  }
+
+  speedSlider.addEventListener('input', updateLinkUI);
+  radiusSlider.addEventListener('input', updateLinkUI);
+  lenSlider.addEventListener('input', updatePendUI);
+  massSlider.addEventListener('input', updateMassUI);
+
+  // ===== simulation states =====
+  // pendulum physics
+  let theta = Math.PI/4;
+  let omegaP = 0;
+  let lastThetaSign = Math.sign(theta) || 1;
+
+  // link motion
+  let angle = 0;
+  let waveHistory = [];
+  let maxHistory = 500;
+  let waveAcc = 0;
+  const waveScroll = 240; // px/s
+  let lastXSign = 1;
+
+  // ===== layouts =====
+  function linkLayout(){
+    const pad = 18;
+    const leftW = clamp(Math.floor(W*0.34), 220, 300);
+
+    const circleCenterX = pad + Math.floor(leftW*0.48);
+    const circleCenterY = Math.floor(H*0.36);
+    const pendulumY = Math.floor(H*0.82);
+
+    const waveStartX = pad + leftW + 28;
+
+    const maxR1 = circleCenterX - pad - 12;
+    const maxR2 = (waveStartX - circleCenterX) - 34;
+    const maxR3 = (pendulumY - circleCenterY) - 28;
+    const maxR4 = circleCenterY - pad - 14;
+    const maxR = Math.max(30, Math.min(maxR1, maxR2, maxR3, maxR4));
+
+    const R = clamp(radiusU, 30, maxR);
+    return { pad, circleCenterX, circleCenterY, pendulumY, waveStartX, R };
+  }
+
+  function pendulumLayout(){
+    const pivot = { x: W*0.5, y: clamp(H*0.16, 60, 92) };
+
+    const minDim = Math.min(W,H);
+    const pxPerM = clamp(minDim*0.55, 180, 310);
+    let Lpx = Lm * pxPerM;
+
+    const maxL = Math.min(H - pivot.y - 26, W*0.45);
+    Lpx = clamp(Lpx, 90, maxL);
+
+    const bob = {
+      x: pivot.x + Lpx*Math.sin(theta),
+      y: pivot.y + Lpx*Math.cos(theta)
+    };
+
+    const bobR = massRadius(Math.max(10, minDim*0.020), Math.max(18, minDim*0.038));
+    return { pivot, bob, bobR };
+  }
+
+  // ===== drawing =====
+  function drawBall(x,y,r,color){
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function updateFormula(R, a){
+    const x = Math.cos(a) * R;
+    const y = Math.sin(a) * R;
+
+    fxEl.textContent = x.toFixed(1);
+    fyEl.textContent = y.toFixed(1);
+    fREl.textContent = String(Math.round(R));
+    fWEl.textContent = omega.toFixed(1);
+
+    const deg = normAngle(a) * 180 / Math.PI;
+    fTEl.textContent = deg.toFixed(0);
+  }
+
+  function drawLink(){
+    const geo = linkLayout();
+    const { pad, circleCenterX:cx, circleCenterY:cy, pendulumY:py, waveStartX:wx, R } = geo;
+
+    maxHistory = Math.max(120, Math.floor(W - wx - pad));
+    if (waveHistory.length > maxHistory) waveHistory.length = maxHistory;
+
+    // 共通の「位相」から座標を作る（見せなくても計算は同じ）
+    const ballX = cx + Math.cos(angle) * R;
+    const ballY = cy + Math.sin(angle) * R;
+    const projX = ballX;
+    const headY = cy + (waveHistory[0] ?? (Math.sin(angle)*R));
+
+    updateFormula(R, angle);
+
+    ctx.clearRect(0,0,W,H);
+
+    // 波の基準線＆波
+    if (view.wave){
+      ctx.save();
+      ctx.setLineDash([5,5]);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wx, cy);
+      ctx.lineTo(W - pad, cy);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const n = Math.min(waveHistory.length, maxHistory);
+      for (let i=0;i<n;i++){
+        const x = wx + i;
+        const y = cy + waveHistory[i];
+        if (i===0) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 回転（円）
+    if (view.rot){
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 振り子レール（左右）
+    if (view.pend){
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - R, py);
+      ctx.lineTo(cx + R, py);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ガイド線
+    if (showGuide.checked){
+      ctx.save();
+      ctx.setLineDash([3,3]);
+      ctx.lineWidth = 1.5;
+
+      // rot + pend
+      if (view.rot && view.pend){
+        ctx.strokeStyle = '#f87171';
+        ctx.beginPath();
+        ctx.moveTo(ballX, ballY);
+        ctx.lineTo(ballX, py);
+        ctx.stroke();
+      }
+
+      // rot + wave
+      if (view.rot && view.wave){
+        ctx.strokeStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.moveTo(ballX, ballY);
+        ctx.lineTo(wx, ballY);
+        ctx.stroke();
+      }
+
+      // rot が無いとき：それぞれ「変位」を見せる補助ガイド
+      if (!view.rot && view.pend){
+        ctx.strokeStyle = 'rgba(239,68,68,0.55)'; // red-ish
+        ctx.beginPath();
+        ctx.moveTo(cx, py);
+        ctx.lineTo(projX, py);
+        ctx.stroke();
+      }
+      if (!view.rot && view.wave){
+        ctx.strokeStyle = 'rgba(34,197,94,0.55)'; // green-ish
+        ctx.beginPath();
+        ctx.moveTo(wx, cy);
+        ctx.lineTo(wx, headY);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // オブジェクト（球）
+    if (view.rot){
+      drawBall(ballX, ballY, 10, '#3b82f6'); // blue
+    }
+    if (view.pend){
+      const bobR = massRadius(11, 22);
+      drawMassBall(projX, py, bobR); // black/gray
+    }
+    if (view.wave){
+      drawBall(wx, headY, 8, '#10b981'); // green head
+    }
+
+    // ラベル
+    ctx.save();
+    ctx.font = 'bold 14px "Kosugi Maru"';
+    ctx.fillStyle = '#64748b';
+    if (view.rot)  ctx.fillText('回転（円運動）', 18, 28);
+    if (view.pend) ctx.fillText('振り子（左右のゆれ）', 18, py - 18);
+    if (view.wave) ctx.fillText('波（時間の経過）', wx, 28);
+    ctx.restore();
+  }
+
+  function drawPendulum(){
+    const geo = pendulumLayout();
+    const { pivot, bob, bobR } = geo;
+
+    ctx.clearRect(0,0,W,H);
+
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.setLineDash([6,6]);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(pivot.x, H - 16);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(bob.x, bob.y);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, 6, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    drawMassBall(bob.x, bob.y, bobR);
+
+    ctx.save();
+    ctx.font = 'bold 14px "Kosugi Maru"';
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('シンプル振り子', 18, 28);
+    ctx.restore();
+  }
+
+  // ===== physics steps =====
+  function stepPendulum(dt){
+    if (pausePend.checked) return;
+    if (dragging) return;
+
+    const damping = lerp(0.10, 0.06, massN);
+    const alpha = -(g / Math.max(0.01, Lm)) * Math.sin(theta) - damping * omegaP;
+
+    omegaP += alpha * dt;
+    theta += omegaP * dt;
+
+    const sign = Math.sign(theta) || lastThetaSign;
+    if (sign !== lastThetaSign && Math.abs(theta) < 0.08){
+      playTick();
+      lastThetaSign = sign;
+    } else {
+      lastThetaSign = sign;
+    }
+  }
+
+  function stepLink(dt){
+    if (pauseSim.checked) return;
+    if (dragging) return;
+
+    angle -= omega * dt;
+
+    const geo = linkLayout();
+    const R = geo.R;
+
+    // wave update（波が非表示でも内部的に進めてOK）
+    const cur = Math.sin(angle) * R;
+
+    waveAcc += waveScroll * dt;
+    while (waveAcc >= 1){
+      waveHistory.unshift(cur);
+      if (waveHistory.length > maxHistory) waveHistory.pop();
+      waveAcc -= 1;
+    }
+
+    // metronome（中心通過：x=Rcosθ の符号変化）
+    const xproj = Math.cos(angle) * R;
+    const sign = (xproj === 0) ? lastXSign : Math.sign(xproj);
+    if (sign !== lastXSign && Math.abs(xproj) < R * 0.12){
+      playTick();
+      lastXSign = sign;
+    } else {
+      lastXSign = sign;
+    }
+  }
+
+  // ===== dragging =====
+  let dragging = false;
+  let pointerId = null;
+  let dragTarget = null; // 'pendBob' | 'circleBall' | 'projBob' | 'waveHead'
+
+  function hitLink(p){
+    const geo = linkLayout();
+    const { circleCenterX:cx, circleCenterY:cy, pendulumY:py, waveStartX:wx, R } = geo;
+
+    const ballX = cx + Math.cos(angle)*R;
+    const ballY = cy + Math.sin(angle)*R;
+
+    const projX = ballX;
+    const bobR = massRadius(11, 22);
+
+    const headY = cy + (waveHistory[0] ?? (Math.sin(angle)*R));
+
+    // 見えているものだけヒット判定
+    if (view.rot && dist2(p.x,p.y, ballX, ballY) <= (18*18)) return {target:'circleBall', geo};
+    if (view.pend && dist2(p.x,p.y, projX, py) <= ((bobR+12)*(bobR+12))) return {target:'projBob', geo};
+    if (view.wave && dist2(p.x,p.y, wx, headY) <= (16*16)) return {target:'waveHead', geo};
+    return null;
+  }
+
+  function setAngleFromCircle(p, geo){
+    const dx = p.x - geo.circleCenterX;
+    const dy = p.y - geo.circleCenterY;
+    angle = Math.atan2(dy, dx);
+  }
+  function setAngleFromProjX(p, geo){
+    const R = geo.R;
+    const cosA = clamp((p.x - geo.circleCenterX) / R, -1, 1);
+    const a = Math.acos(cosA);
+    const sinSign = Math.sign(Math.sin(angle)) || 1;
+    angle = (sinSign >= 0) ? a : -a;
+  }
+  function setAngleFromWaveHead(p, geo){
+    const R = geo.R;
+    const sinA = clamp((p.y - geo.circleCenterY) / R, -1, 1);
+    const cosSign = (Math.cos(angle) >= 0) ? 1 : -1;
+    const cosA = cosSign * Math.sqrt(Math.max(0, 1 - sinA*sinA));
+    angle = Math.atan2(sinA, cosA);
+  }
+
+  function hitPendulum(p){
+    const geo = pendulumLayout();
+    if (dist2(p.x,p.y, geo.bob.x, geo.bob.y) <= ((geo.bobR+12)*(geo.bobR+12))) {
+      return {target:'pendBob', geo};
+    }
+    return null;
+  }
+  function setThetaFromPointer(p, geo){
+    const dx = p.x - geo.pivot.x;
+    const dy = p.y - geo.pivot.y;
+    theta = Math.atan2(dx, dy);
+    omegaP = 0;
+    lastThetaSign = Math.sign(theta) || lastThetaSign;
+  }
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    ensureAudio();
+    const p = canvasPoint(e);
+
+    let hit = null;
+    if (mode === 'link') hit = hitLink(p);
+    else hit = hitPendulum(p);
+
+    if (!hit) return;
+
+    dragging = true;
+    pointerId = e.pointerId;
+    dragTarget = hit.target;
+    canvas.setPointerCapture(pointerId);
+
+    if (mode === 'link'){
+      if (dragTarget === 'circleBall') setAngleFromCircle(p, hit.geo);
+      else if (dragTarget === 'projBob') setAngleFromProjX(p, hit.geo);
+      else setAngleFromWaveHead(p, hit.geo);
+
+      lastXSign = 1;
+      tickHigh = true;
+    } else {
+      setThetaFromPointer(p, hit.geo);
+      tickHigh = true;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e)=>{
+    if (!dragging || e.pointerId !== pointerId) return;
+    const p = canvasPoint(e);
+
+    if (mode === 'link'){
+      const geo = linkLayout();
+      if (dragTarget === 'circleBall') setAngleFromCircle(p, geo);
+      else if (dragTarget === 'projBob') setAngleFromProjX(p, geo);
+      else setAngleFromWaveHead(p, geo);
+    } else {
+      const geo = pendulumLayout();
+      setThetaFromPointer(p, geo);
+    }
+  });
+
+  function endDrag(e){
+    if (!dragging || e.pointerId !== pointerId) return;
+    dragging = false;
+    dragTarget = null;
+    try{ canvas.releasePointerCapture(pointerId); }catch(_){}
+    pointerId = null;
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // ===== loop =====
+  let lastT = performance.now();
+  function loop(now){
+    const dt = clamp((now-lastT)/1000, 0.001, 0.033);
+    lastT = now;
+
+    if (mode === 'link'){
+      stepLink(dt);
+      drawLink();
+    } else {
+      stepPendulum(dt);
+      drawPendulum();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ===== init =====
+  function init(){
+    updateAll();
+    resize();
+    setMode('pendulum');
+    requestAnimationFrame(loop);
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>
